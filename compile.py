@@ -67,6 +67,7 @@ letters = [chr(c) for c in range(32, 127)]
 base = {c: "c%02x" % ord(c) for c in letters}
 mk = {c: "m%02x" % ord(c) for c in letters}
 narrow = {c: "v%02x" % ord(c) for c in letters}  # caption letters for long prompts
+tiny = {c: "x%02x" % ord(c) for c in letters}  # and for very long ones
 S = lambda x, s, a: f"s{x}.{s}.{a}"
 nx = lambda x, u: f"n{x}.{u}"
 pn = lambda p, u: f"p{p}.{u}"
@@ -101,6 +102,7 @@ Pats = {side: [f"{side}{i}" for i in range(len(v))] for side, v in halves.items(
 g_bases = (
     [base[c] for c in letters]
     + [narrow[c] for c in letters]
+    + [tiny[c] for c in letters]
     + ["cut"]
     + [Row(h, z) for h in range(15) for z in I]
     + [Top(h, z) for h in range(15) for z in I]
@@ -110,7 +112,7 @@ tok = [f"{t}{i}" for t in "ae" for i in range(NS + 1)] + [f"{t}{i}" for t in "bc
 tok += [f"s{i}" for i in range(6)] + ["skip"]
 hs = [f"h{j}.{v}" for j in range(3) for v in list(W) + ["N"]]
 small = (
-    ["X", "dead", "k0_", "j0_", "g0_"]
+    ["X", "lead", "dead", "k0_", "j0_", "g0_"]
     + [f"g{i}" for i in range(5)]
     + [f"E{h}" for h in range(15)]
     + [f"I{x}" for x in I]
@@ -159,7 +161,7 @@ if FILM:
     marks += [g for v in film.values() for g in v]
     marks += [Y(x, s, n) for x in I for s in (1, 6) for n in range(T)]
     faces = [f"{f}.{k}" for f in faces for k in range(FRAMES)] + ["lid"]
-    faces += ["l" + v[c] for v in (base, narrow) for c in letters] + ["far"]
+    faces += ["l" + v[c] for v in (base, narrow, tiny) for c in letters] + ["far"]
 order = [".notdef"] + g_bases + marks + faces
 print("glyphs", len(order), "row patterns", len(Pats["w"]), len(Pats["y"]))
 assert len(order) < 65536
@@ -169,9 +171,16 @@ r = L.rsub
 
 # ------------------------------------------------------------------ 1. read the words
 L.add(2, [L.multi({base[c]: [mk[c], base[c]] for c in letters})])
-# more than 20 characters do not fit under the object: use narrow letters, and none after the 34th
-wide, thin, ink = list(base.values()), list(narrow.values()), [c for c in letters if c != " "]
-L.add(8, [r({base[c]: "cut" for c in ink}, back=[wide] * 34), r({base[c]: narrow[c] for c in ink}, back=[wide] * 20)], flag=8)
+# more than 20 characters do not fit under the object: use narrow letters, tiny ones from 35, and none after the 52nd
+wide, thin, small_ = (list(v.values()) for v in (base, narrow, tiny))
+ink = [c for c in letters if c != " "]
+L.add(
+    8,
+    [r({base[c]: "cut" for c in ink}, back=[wide] * 52)]
+    + [r({base[c]: v[c] for c in ink}, back=[wide] * n) for v, n in ((tiny, 34), (narrow, 20))],
+    flag=8,
+)
+L.add(8, [r(dict(zip(wide, small_)) | dict(zip(thin, small_)), ahead=[small_])], flag=8)
 L.add(8, [r(dict(zip(wide, thin)), ahead=[thin])], flag=8)
 low = lambda w: tuple(mk[c] for c in w)
 words = {}
@@ -289,7 +298,7 @@ L.add(1, [L.single({f"h{j}.N": f"h{j}.0" for j in range(3)})])
 
 # ------------------------------------------------------------------ 2. lay out the tape and make noise
 L.add(2, [L.multi({a: ["X", a] for a in As[1:]})])
-tape = []
+tape = ["lead"]  # never deleted: Apple's engine keeps a stub when the first glyph of a run is
 for h in range(15):
     for z in A:
         inner = z in I
@@ -713,13 +722,13 @@ def face(name, a):
 
 fb = FontBuilder(EM, isTTF=True)
 fb.setupGlyphOrder(order)
-fb.setupCharacterMap({ord(c): base[c] for c in letters})
+fb.setupCharacterMap({ord(c): base[c] for c in letters} | {0xA0: base[" "], 0x2007: base[" "]})
 glyf, adv, blank = {}, {}, TTGlyphPen(None).glyph()
 for g in order:
     glyf[g], adv[g] = blank, 0
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 
-for file, size, names in (("DejaVuSansMono", 165, base), ("DejaVuSansCondensed", 122, narrow)):
+for file, size, names in (("DejaVuSansMono", 165, base), ("DejaVuSansCondensed", 122, narrow), ("DejaVuSansCondensed", 80, tiny)):
     src = TTFont(f"/usr/share/fonts/truetype/dejavu/{file}.ttf")
     gs, cmap, sc = src.getGlyphSet(), src.getBestCmap(), size / src["head"].unitsPerEm
     for c, name in names.items():

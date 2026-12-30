@@ -3,13 +3,12 @@
 import base64
 import io
 import pathlib
+import sys
 import time
 
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
-
-HERO = {"x": 26, "y": 178, "width": 450, "height": 392}
 
 
 def shot(g, name, clip=None):
@@ -31,9 +30,13 @@ with sync_playwright() as p:
         java_script_enabled=False, viewport={"width": 1130, "height": 1250}
     ).new_page()
     t = time.time()
-    g.goto(pathlib.Path("index.html").resolve().as_uri())
+    url = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "index.html").resolve().as_uri()
+    g.goto(url)
     shot(g, "m0")
     print("load", round(time.time() - t, 1), "s", flush=True)
+    q = g.locator(".hero.type").bounding_box()
+    x, y = int(q["x"]) + 2, int(q["y"]) + 2
+    HERO = {"x": x, "y": y, "width": 450, "height": 392}
     c = g.context.new_cdp_session(g)
     got = []
 
@@ -45,7 +48,7 @@ with sync_playwright() as p:
     c.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
     g.wait_for_timeout(9000)
     c.send("Page.stopScreencast")
-    box = (26, 178, 476, 570)
+    box = (x, y, x + 450, y + 392)
     ims = [
         Image.open(io.BytesIO(base64.b64decode(d))).convert("RGB").crop(box)
         for _, d in got
@@ -59,7 +62,7 @@ with sync_playwright() as p:
     for i in ["s0", "s3", "s6", "s8", "t2", "t5"]:
         g.click(f"label[for={i}]")
         r[i] = ink(shot(g, "st_" + i, HERO))
-    g.click(".hero", position={"x": 200, "y": 460})
+    g.click(".hero.type", position={"x": 200, "y": 460})
     g.keyboard.press("Control+A")
     g.keyboard.press("Backspace")
     r["empty"] = ink(shot(g, "ty0", HERO))
@@ -70,10 +73,32 @@ with sync_playwright() as p:
     g.click("label[for=play]")
     g.wait_for_timeout(2600)
     shot(g, "m2")
+    # The first stop after playing. Use whole screenshots, a moment after the press:
+    # an immediate or cropped one makes Chrome redraw, which hides a stuck picture.
+    stuck = []
+    for wait in (2500, 4000, 6000):
+        g = b.new_context(java_script_enabled=False, viewport={"width": 1366, "height": 768}).new_page()
+        g.goto(url)
+        g.wait_for_timeout(wait)
+        shot(g, "playing")
+        g.wait_for_timeout(300)
+        g.click("label[for=s3]")
+        g.wait_for_timeout(1500)
+        q = g.locator(".hero.type").bounding_box()
+        x, y = int(q["x"]) + 2, int(q["y"]) + 2
+        first = shot(g, "first")
+        for i in ("s0", "s3"):
+            g.click(f"label[for={i}]")
+            g.wait_for_timeout(600)
+        wrong = abs(shot(g, "again") - first)[y : y + 392, x : x + 450].sum(-1) > 60
+        stuck.append(round(float(wrong.mean()), 3))
+        g.close()
     b.close()
 print(r)
 full = [v for k, v in r.items() if k != "empty"]
 assert r["empty"][0] == 0 and min(v[0] for v in full) > 20000, "object missing"
 assert min(v[1] for v in full) > 300, "object cut off"
 assert kinds >= 28, "animation is not playing"
+print("first stop after playing, share of pixels that are wrong", stuck)
+assert max(stuck) < 0.01, "the first stop after playing shows another frame"
 print("PASS")

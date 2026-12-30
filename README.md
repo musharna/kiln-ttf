@@ -2,7 +2,7 @@
 
 A text-to-3D diffusion model inside a font. Type `cat on a boat` and the font builds one out of blocks.
 
-**[Try it](https://musharna.github.io/kiln-ttf/)** in Chrome on a computer. The page has no JavaScript.
+**[Try it](https://musharna.github.io/kiln-ttf/)** on a computer or a phone. The page has no JavaScript.
 It is also one offline file: save `index.html` and open it.
 
 ![Blocks turning from noise into a cat on a boat, then rotating](demo.gif)
@@ -40,14 +40,16 @@ The denoiser was trained on random pairs as well as single objects.
 
 ## Limits
 
-- Tested in Chrome 158 on Linux. Firefox 162 draws one object correctly, but the full page did not finish loading
-  within a minute in a test without a graphics card. Safari and phones are untested.
-- The page can take 10 seconds or more to load on a slow or busy computer.
+- Tested in Chrome 158 and Firefox 162 on Linux, in Chrome set up as an Android phone, and in Safari's engine on a Mac
+  and in an iPhone simulator. Not yet tried on a real phone. WebKit on Linux (GNOME Web) puts the blocks in the wrong places.
+- The page can take several seconds to load, and a change can take a few seconds on a phone.
+- Safari hands the font each piece of text separately, so typed words never meet their padding. There the page offers
+  only the word lists, which reach the font as one string through a CSS list marker.
 - Current Chrome caps the work a font may do per character, so `Kiln.ttf` needs up to about 200 trailing spaces
   and `KilnFilm.ttf` about 600. The page adds 1,200 with CSS. In a plain text box, add them by hand.
 - The animation holds still while the prompt is being edited.
 - It knows 12 objects and one way to combine them, at most two at a time. `under` and `next to` are not understood.
-- Captions stop after 34 characters.
+- Captions stop after 52 characters.
 
 ## Rebuild
 
