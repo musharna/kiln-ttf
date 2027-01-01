@@ -40,13 +40,14 @@ The denoiser was trained on random pairs as well as single objects.
 
 ## Limits
 
-- Tested in Chrome 158 and Firefox 162 on Linux, in Chrome set up as an Android phone, and in Safari's engine on a Mac
+- Tested in Chrome 158, Chromium 161 and Firefox 162 on Linux, in Chrome set up as an Android phone, and in Safari's engine on a Mac
   and in an iPhone simulator. Not yet tried on a real phone. WebKit on Linux (GNOME Web) puts the blocks in the wrong places.
 - The page can take several seconds to load, and a change can take a few seconds on a phone.
 - Safari hands the font each piece of text separately, so typed words never meet their padding. There the page offers
   only the word lists, which reach the font as one string through a CSS list marker.
-- Current Chrome caps the work a font may do per character, so `Kiln.ttf` needs up to about 200 trailing spaces
-  and `KilnFilm.ttf` about 600. The page adds 1,200 with CSS. In a plain text box, add them by hand.
+- Chrome caps the work a font may do per character, so the words need trailing spaces. Chrome up to 159 needs about 600.
+  Chrome 160 counts more strictly and needs about 16,500 punctuation spaces (U+2008), which the font folds up before it starts.
+  The page adds 24,000 with CSS. In a plain text box, add them by hand.
 - The animation holds still while the prompt is being edited.
 - It knows 12 objects and one way to combine them, at most two at a time. `under` and `next to` are not understood.
 - Captions stop after 52 characters.

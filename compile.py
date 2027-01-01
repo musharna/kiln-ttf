@@ -162,7 +162,7 @@ if FILM:
     marks += [Y(x, s, n) for x in I for s in (1, 6) for n in range(T)]
     faces = [f"{f}.{k}" for f in faces for k in range(FRAMES)] + ["lid"]
     faces += ["l" + v[c] for v in (base, narrow, tiny) for c in letters] + ["far"]
-order = [".notdef"] + g_bases + marks + faces
+order = [".notdef"] + g_bases + ["pad"] + marks + faces
 print("glyphs", len(order), "row patterns", len(Pats["w"]), len(Pats["y"]))
 assert len(order) < 65536
 open(f"build/{NAME}.glyphs.txt", "w").write("\n".join(order))
@@ -170,6 +170,12 @@ L = Layout(order)
 r = L.rsub
 
 # ------------------------------------------------------------------ 1. read the words
+# HarfBuzz allows a font so much work per character, so the page adds thousands of padding characters. Fold them up
+# first: every later rule would pay for walking past each one. Chrome 160 counts that work more strictly than others.
+# Only U+2008 folds. iPhones paint no further than the line of text reaches, so they need wide padding: U+2007.
+for _ in range(2):
+    L.add(4, [L.liga({("pad",) * n: "pad" for n in (64, 32, 16)})])
+L.add(1, [L.single({"pad": base[" "]})])
 L.add(2, [L.multi({base[c]: [mk[c], base[c]] for c in letters})])
 # more than 20 characters do not fit under the object: use narrow letters, tiny ones from 35, and none after the 52nd
 wide, thin, small_ = (list(v.values()) for v in (base, narrow, tiny))
@@ -722,7 +728,7 @@ def face(name, a):
 
 fb = FontBuilder(EM, isTTF=True)
 fb.setupGlyphOrder(order)
-fb.setupCharacterMap({ord(c): base[c] for c in letters} | {0xA0: base[" "], 0x2007: base[" "]})
+fb.setupCharacterMap({ord(c): base[c] for c in letters} | {0xA0: base[" "], 0x2007: base[" "], 0x2008: "pad"})
 glyf, adv, blank = {}, {}, TTGlyphPen(None).glyph()
 for g in order:
     glyf[g], adv[g] = blank, 0
@@ -838,7 +844,7 @@ else:
 fb.setupCOLR(layers, version=0)
 fb.font["GSUB"] = table("GSUB", L, "rlig", always, None if FILM else variations)
 fb.font["GPOS"] = table("GPOS", G, "mark", [0])
-fb.font["GDEF"] = gdef(L, g_bases, marks, store)
+fb.font["GDEF"] = gdef(L, g_bases + ["pad"], marks, store)
 fb.font.cfg["fontTools.otlLib.optimize.gpos:COMPRESSION_LEVEL"] = 0
 print("tables", round(time.time() - t0, 1))
 fb.save(f"build/{NAME}.ttf")

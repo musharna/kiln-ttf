@@ -8,8 +8,9 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 SPACE = chr(0x2007)  # Safari widens every glyph that comes from a normal space
-# trailing spaces buy the shaper enough budget in today's Chrome (worst case measured: 600)
-PAD = SPACE * 1200
+# Trailing spaces buy the shaper enough budget: Chrome 160 needs about 16,500, older ones 600. The font folds them up first.
+# Safari has no such budget, but wants words and padding as one string, as wide as the sheet of frames: it gets 1,200 plain spaces
+SHORT, PAD = SPACE * 1200, chr(0x2008) * 24000
 VIEWS, STEPS, COLS, ROW = 24, 8, 8, 2170 / 2048  # must match compile.py
 font = base64.b64encode(open("build/KilnFilm.woff2", "rb").read()).decode()
 
@@ -53,7 +54,7 @@ slide = re.sub(r"transform:translate\((.*?),(.*?)\)", r"--x:\1;--y:\2", film).re
 
 PROMPTS = "red duck on a castle,house on a mushroom,castle in the snow,rocket on a cat,snowman on a car,cat,flower on a cactus,boat on a duck,rocket on the moon,tree on a pink house"
 tile = lambda text, delay: (
-    f"""<span class="w" role="img" aria-label="{text}"><span class="m" style="animation-delay:{delay:.2f}s"><span class="k gen" style='--text:"{text.replace(' ', SPACE) + PAD}"'></span></span></span>"""
+    f"""<span class="w" role="img" aria-label="{text}"><span class="m" style="animation-delay:{delay:.2f}s"><span class="k gen" style='--text:"{text.replace(' ', SPACE)}";--long:"{text.replace(' ', SPACE) + SHORT}"'></span></span></span>"""
 )
 tiles = "".join(tile(t, -(i * 1.7 % film_s)) for i, t in enumerate(PROMPTS.split(",")))
 radio = lambda i, text, on="": (
@@ -111,7 +112,7 @@ h1{{font-size:38px;margin:0 0 6px;letter-spacing:-.02em}}h2{{font-size:20px;marg
 .w{{display:block;position:relative;width:1em;height:1.055em;overflow:hidden;overflow:clip}}
 .m{{display:block;width:{COLS}em;height:{4 * ROW:.3f}em;will-change:transform;animation:film {film_s:.2f}s step-end infinite}}
 .k{{display:block;height:100%;font:1em/1.05 Kiln;white-space:nowrap}}
-.row .gen::before{{content:var(--text)}}
+.row .gen::before{{content:var(--text) var(--pad)}}
 .big::after{{content:var(--pad)}}
 .row .w{{content-visibility:auto}}
 {film}
@@ -127,12 +128,13 @@ h1{{font-size:38px;margin:0 0 6px;letter-spacing:-.02em}}h2{{font-size:20px;marg
 {still}
 {picked}
 @counter-style words{{system:additive;range:0 infinite;additive-symbols:{digits};suffix:"{PAD}"}}
+@counter-style short{{system:extends words;suffix:"{SHORT}"}}
 .hero .gen{{display:list-item;list-style:words inside;counter-set:list-item calc(var(--c1) + var(--o1) + var(--c2) + var(--o2) + var(--p) + var(--n))}}
 /* two ways to give the words: typing first with a mouse, lists first on touch screens. Only lists in Safari, where typed words and their padding would be two pieces */
 .pick{{display:none}}
 body:has(#other:checked) .type{{display:none}}body:has(#other:checked) .pick{{display:block}}
 @media(pointer:coarse){{.type{{display:none}}.pick{{display:block}}body:has(#other:checked) .type{{display:block}}body:has(#other:checked) .pick{{display:none}}}}
-@supports(font:-apple-system-body){{.gen{{font-family:Tall,Kiln;line-height:{1.05 + 3 * ROW:.4f}}}body .type.type.type,.swap{{display:none}}body .pick.pick.pick{{display:block}}}}
+@supports(font:-apple-system-body){{.row .gen::before{{content:var(--long)}}.hero .gen{{list-style-type:short}}.gen{{font-family:Tall,Kiln;line-height:{1.05 + 3 * ROW:.4f}}}body .type.type.type,.swap{{display:none}}body .pick.pick.pick{{display:block}}}}
 /* while typing: show only the finished frame. The cursor stays with the words, and Chrome repaints all of a small box */
 .try.try.try .hero .m:focus-within{{animation:none;transform:none;width:1em;height:1.055em;overflow:clip}}
 .hero:focus-within{{box-shadow:0 0 0 8px var(--bg),0 0 0 10px #3f74c9}}
